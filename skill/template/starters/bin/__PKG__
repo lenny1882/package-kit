@@ -5,7 +5,7 @@
 set -euo pipefail
 
 usage() {
-  cat <<USAGE
+  cat <<EOF
 __PKG__ — <one line>
 
 USAGE
@@ -13,7 +13,7 @@ USAGE
 
 COMMANDS
   ...
-USAGE
+EOF
 }
 
 case "${1:-}" in

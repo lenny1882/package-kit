@@ -66,6 +66,17 @@ for kind in hook skill command; do
     || no "$kind: ignores sandbox noise but keeps .claude/skills" "$(cat "$out/.gitignore")"
 done
 
+echo "the bin starter"
+# Its usage text has a heading that is just USAGE, which once closed a
+# <<USAGE heredoc early: --help printed two lines and ran the rest as shell.
+cmd="$TMP/test-command/bin/test-command"
+"$cmd" --help >"$TMP/o" 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -q '^COMMANDS' "$TMP/o" && ! grep -q 'No such file' "$TMP/o" \
+  && ok "--help prints the whole usage" || no "--help prints the whole usage" "exit $rc: $(cat "$TMP/o")"
+"$cmd" no-such-command >"$TMP/o" 2>&1; rc=$?
+[ "$rc" = 2 ] && grep -q 'unknown command: no-such-command' "$TMP/o" \
+  && ok "an unknown command exits 2" || no "an unknown command exits 2" "exit $rc: $(cat "$TMP/o")"
+
 echo "release machinery"
 out="$TMP/test-hook"
 for f in update.sh lib/update-check.sh .github/workflows/release.yml .claude/skills/release/SKILL.md; do

@@ -34,19 +34,3 @@ repo-remote-control-server.
 Fix: a `workflow_dispatch` workflow taking a package name that drops its
 line using the same fetch → `mktree` → push retry loop, and fails if the
 package is not listed.
-
-## The bin starter's usage heredoc ends at its own USAGE heading
-
-Reported from claude-impersonator on 10 Nov 2026, against kit 1.3.0, while
-building embedding-lib.
-
-`skill/template/starters/bin/__PKG__` opens its usage text with
-`cat <<USAGE`, and the text has a section heading that is just `USAGE`. That
-heading closes the heredoc. `--help` prints only the first two lines, the
-rest runs as shell (`line N: command: No such file or directory`), and an
-unknown command exits 1 instead of 2. Packages already scaffolded from this
-starter carry the same bug and need the same edit by hand.
-
-Fix: use a delimiter the text doesn't contain (`cat <<EOF` … `EOF`). Add a
-test in `test/run-tests.sh` that scaffolds a command package and checks
-`--help` prints the COMMANDS section and an unknown command exits 2.
