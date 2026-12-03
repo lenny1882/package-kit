@@ -22,6 +22,37 @@ Treat every push in this skill as something to confirm with the user first —
 they're visible to anyone watching the repo, and the last step publishes a
 public GitHub Release.
 
+## Version forms
+
+`VERSION` holds one of these, and the tag is the same with a `v` in front.
+The bump in step 2 can be to any of them; ask which when what is being
+released doesn't make it obvious.
+
+| Form | Example | Use it for |
+|---|---|---|
+| `X.Y.Z` | `1.4.0` | a normal patch, minor or major release |
+| `X.Y.Z.W` | `1.4.0.1` | a build tweak too small to be a patch: packaging, a comment, a workflow fix. It ranks between `1.4.0` and `1.4.1`, and is a stable release |
+| `X.Y.Z-alphaN` | `2.0.0-alpha1` | an early pre-release |
+| `X.Y.Z-betaN` | `2.0.0-beta3` | a feature-complete pre-release |
+| `X.Y.Z-rcN` | `2.0.0-rc2` | a release candidate |
+
+The number after `alpha`, `beta` or `rc` is optional (`3.0.0-rc` is fine),
+but once a line has used numbers, keep using them: `rc` < `rc1` < `rc2` <
+`rc10`. Pre-releases of one version rank alpha < beta < rc < the final
+release, so `2.0.0-rc2` < `2.0.0`. The workflow rejects any other suffix.
+
+A tag with a suffix is published as a GitHub pre-release. Installs only see it
+once they have run `./update.sh --pre`; `./update.sh --version X` installs any
+one release by name.
+
+**Moving through pre-releases.** The next pre-release bumps only the suffix
+(`2.0.0-rc1` → `2.0.0-rc2`, or `2.0.0-beta3` → `2.0.0-rc1`). Promoting a
+release candidate means writing the bare version (`2.0.0-rc2` → `2.0.0`) and
+releasing it the normal way; its code is whatever is on `main` then, so check
+nothing landed after the last candidate that shouldn't ship. A pre-release goes
+on the release branch of its own major number, like any other release: the
+first `2.0.0-alpha1` creates `release/v2.x`.
+
 ## 1. Confirm `main` is ready to release
 
 - `git status --porcelain` must be empty. If not, stop and ask whether to
@@ -70,8 +101,9 @@ output of each; don't chain them or pipe them through anything that hides it.
 
 ## 4. Tag on the release branch
 
-- `git tag -a vX.Y.Z release/vX.x -m "__PKG__ vX.Y.Z"` — annotated,
-  and naming the branch explicitly so the tag can't attach to whatever happens
+- `git tag -a vX.Y.Z release/vX.x -m "__PKG__ vX.Y.Z"`, where `vX.Y.Z` is
+  the whole version, suffix included (`v2.0.0-rc2`) — annotated, and naming
+  the branch explicitly so the tag can't attach to whatever happens
   to be checked out. Match the message convention of the existing tags; a repo
   with none yet has its convention set by the first one.
 - Verify with `git branch --contains vX.Y.Z`; it must list `release/vX.x`.

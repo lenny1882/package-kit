@@ -103,11 +103,14 @@ sub(){ sed -e "s|__SLUG__|$SLUG|g" -e "s|__PAYLOAD__|$PAYLOAD|g" -e "s|__PKG__|$
 # standalone package asks /releases/latest; a monorepo package reads its line
 # in the root's versions.txt, because /releases/latest there returns whichever
 # package released last. Only the one lookup is written, so the generated
-# scripts carry no code for the other case.
+# scripts carry no code for the other case. Both lookups, and update.sh,
+# order versions with version_gt from template/lookup/version-gt.sh, which goes
+# in ahead of the lookup.
+LOOKUP=$(mktemp); trap 'rm -f "$LOOKUP"' EXIT
 if [ -n "$MONO" ]; then
-  LOOKUP="$TEMPLATE/lookup/versions-txt.sh"
+  cat "$TEMPLATE/lookup/version-gt.sh" "$TEMPLATE/lookup/versions-txt.sh" > "$LOOKUP"
 else
-  LOOKUP="$TEMPLATE/lookup/releases-latest.sh"
+  cat "$TEMPLATE/lookup/version-gt.sh" "$TEMPLATE/lookup/releases-latest.sh" > "$LOOKUP"
 fi
 with_lookup(){ sed -e '/^__LOOKUP__$/{' -e "r $LOOKUP" -e 'd' -e '}' "$1" | sub; }
 

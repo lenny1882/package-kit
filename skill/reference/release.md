@@ -47,8 +47,9 @@ directory at the tag, with the version as `$1`, then copies each path in
 anything is published. The runner is a bare `ubuntu-latest`, so `build`
 installs whatever tools it needs.
 
-A tag with a hyphen — `v1.2.0-rc1` — publishes as a pre-release, so
-`/releases/latest` skips it and nobody on the stable update path is offered it.
+A tag with a suffix — `v1.2.0-rc1` — publishes as a pre-release, so
+`/releases/latest` skips it and nobody on the stable channel is offered it.
+See "Versioning" for the forms a tag can take and how installs opt in.
 
 ## The branch rule
 
@@ -95,7 +96,9 @@ now holds several release streams:
   the `versions` branch, after the tarball is uploaded, and installs and
   `update.sh` read that.
 - **The pre-release rule looks after the version.** Every monorepo tag contains
-  hyphens, so only one after `vX.Y.Z` makes a pre-release.
+  hyphens, so only a suffix after `vX.Y.Z` makes a pre-release. The workflow
+  records it in a third column of `versions.txt`, for installs on the
+  pre-release channel.
 - **The payload list is `packages/<package>/PAYLOAD`**, not a line in the
   workflow, because one workflow serves every package.
 
@@ -105,4 +108,37 @@ The branch rule is unchanged. See `reference/monorepo.md`.
 
 `VERSION` is the only source of truth — the installer reads it, `update.sh`
 compares against it, and `lib/update-check.sh` records it. There is no changelog
-to infer a bump from, so ask patch, minor or major when it is not obvious.
+to infer a bump from, so ask patch, minor, major, build tweak or pre-release
+when it is not obvious.
+
+A version is `X.Y.Z`, or `X.Y.Z.W` for a build tweak too small to be a patch,
+optionally followed by `-alpha`, `-beta` or `-rc` and an optional number:
+`1.4.0`, `1.4.0.1`, `2.0.0-alpha1`, `2.0.0-beta3`, `3.0.0-rc`. Both release
+workflows reject a tag of any other form. The order is
+
+    1.4.0 < 1.4.0.1 < 1.4.1 < 2.0.0-alpha1 < 2.0.0-beta3 < 2.0.0-rc < 2.0.0-rc2 < 2.0.0-rc10 < 2.0.0
+
+A suffix makes a pre-release; a four-part version is a stable release. The
+order is worked out by `version_gt`, in `template/lookup/version-gt.sh`, which
+the scaffolder inserts into `update.sh` and `lib/update-check.sh`; the monorepo
+workflow and `bin/kit-lib.sh` carry copies, and `test/run-tests.sh` checks every
+copy against the same cases. `sort -V` is not used anywhere a version is
+compared: it puts `1.0.0-rc1` above `1.0.0`, so someone on a release candidate
+would never be offered the final release. Git's own `--sort=v:refname` does the
+same unless run with `-c versionsort.suffix=-`.
+
+**Channels.** An install follows stable releases until `./update.sh --pre` is
+run in it, which writes `pre` to `channel` in its state directory
+(`~/.local/state/<name>/`) and updates to the newest release of either kind.
+`./update.sh --stable` removes the file. Both clear what the last daily check
+found, and `lib/update-check.sh` reads the same file, so the update notice
+follows the channel. On the pre-release channel a standalone package reads
+GitHub's `/releases` list (the 100 newest) instead of `/releases/latest`, and
+a monorepo package reads the third column of its `versions.txt` line. Either
+way the highest version wins, so a final release still replaces its own
+release candidates.
+
+`./update.sh --version X` installs one release by name, older or newer, and
+leaves the channel as it is. It is how a tester goes back from `2.0.0-rc1` to
+`1.4.0`: `--stable` alone would not, as nothing stable is higher than the
+candidate yet.

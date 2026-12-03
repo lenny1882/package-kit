@@ -23,8 +23,10 @@ everything else.
 
 `update.sh` and `lib/update-check.sh` are the same in every package bar the
 name and the release lookup — they are copied by the scaffolder, not rewritten.
-The lookup is inserted from `template/lookup/`: `/releases/latest` for a package
-with a repo to itself, `versions.txt` for one in a monorepo. `manifest.sh` is
+The lookup is inserted from `template/lookup/`: GitHub's release list for a package
+with a repo to itself, `versions.txt` for one in a monorepo, each preceded by
+`version-gt.sh`, which orders versions with pre-releases below their final
+release. `manifest.sh` is
 where a package differs.
 
 A package in a monorepo has the same layout under `<repo>/packages/<name>/`,

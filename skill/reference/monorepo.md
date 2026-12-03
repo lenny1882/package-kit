@@ -72,7 +72,7 @@ but only read by `upgrade-package.sh`.
 | --- | --- | --- |
 | Tag | `vX.Y.Z` | `<package>-vX.Y.Z` |
 | Release branch | `release/vX.x` | `release/<package>-vX.x` |
-| Pre-release | a hyphen in the tag | a hyphen after `vX.Y.Z` |
+| Pre-release | a suffix in the tag | a suffix after `vX.Y.Z` |
 | Newest version | `/releases/latest` | the package's line in `versions.txt` |
 | Tarball | `<name>.tar.gz` | `<package>.tar.gz` |
 
@@ -82,11 +82,19 @@ version to someone running another, and the download URL
 `.../releases/latest/download/<package>.tar.gz` would point at whichever
 package released last.
 
-**`versions.txt`.** The release workflow keeps one `<package> <version>` line
-per package in `versions.txt` on a `versions` branch that nothing else writes
-to. It writes a package's line only after that release's tarball is uploaded,
-never for a pre-release, and never to lower a version already listed, so the
-file only ever names something that can be downloaded. Installs read it through
+**`versions.txt`.** The release workflow keeps one line per package in
+`versions.txt` on a `versions` branch that nothing else writes to:
+
+    <package> <stable version> [<pre-release version>]
+
+It writes a package's line only after that release's tarball is uploaded, and
+never to lower a version already listed, so the file only ever names something
+that can be downloaded. A pre-release goes in the third column, and only when
+it is higher than both versions already there; a stable release at or above it
+clears the column. The stable column is `-` for a package with only
+pre-releases so far. Installs on the stable channel read column 2 only, which
+is all a package made before pre-releases had columns for ever reads; the
+pre-release channel takes the higher of columns 2 and 3. Installs read it through
 `raw.githubusercontent.com`, which is not the GitHub API and so is not held to
 its 60-an-hour limit; the scaffolded `update.sh` and `lib/update-check.sh` read
 it too. The scaffolder writes only that lookup into a monorepo package's
@@ -98,8 +106,9 @@ exists, so it installs.
 
 **Pre-releases.** Every monorepo tag has hyphens in it — before the `v`, and
 often in the package name — so the standalone rule would make every release a
-pre-release. Only a hyphen after the version counts:
+pre-release. Only a suffix after the version counts:
 `handoff-gate-v1.2.0-rc1` is a pre-release, `handoff-gate-v1.2.0` is not.
+`reference/release.md` lists the forms a version can take.
 
 ## Releasing
 

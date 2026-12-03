@@ -189,6 +189,123 @@ PATH="$TMP/stub:$PATH" "$out/update.sh" --check >"$TMP/o" 2>&1 \
   && no "update.sh stops when there is no release" "exited 0" \
   || { grep -q "no releases yet" "$TMP/o" && ok "update.sh stops when there is no release" \
        || no "update.sh stops when there is no release" "$(tail -2 "$TMP/o")"; }
+
+echo "version order"
+# Every copy of version_gt must agree on one ordering, low to high. A test of
+# the order, not of sort -V, which puts 1.0.0-rc1 above 1.0.0.
+ORDER="0.9.9 1.0.0-alpha 1.0.0-alpha1 1.0.0-alpha2 1.0.0-beta8 1.0.0-rc 1.0.0-rc1 1.0.0-rc2 1.0.0-rc10 1.0.0 1.0.0.1 1.0.1 1.2 1.2.1 1.10.0 2.0.0-rc1 2.0.0"
+# check_order <name> <file defining version_gt>
+check_order(){
+  local wrong
+  wrong=$(bash -c '
+    . "$1" >/dev/null 2>&1 || true
+    declare -F version_gt >/dev/null || { echo "no version_gt in $1"; exit; }
+    set -- $2; vs=("$@"); n=${#vs[@]}
+    for ((i = 0; i < n; i++)); do for ((j = 0; j < n; j++)); do
+      if version_gt "${vs[i]}" "${vs[j]}"; then r=1; else r=0; fi
+      [ "$r" = "$(( j > i ))" ] || echo "${vs[i]} -> ${vs[j]} gave $r"
+    done; done
+    version_gt 1.2.3 1.2.3.0 && echo "1.2.3 -> 1.2.3.0 is not higher"
+    version_gt "" 1.0.0 || echo "anything beats nothing"
+    version_gt 1.0.0 "" && echo "nothing beats nothing"
+  ' _ "$2" "$ORDER" | head -3)
+  [ -z "$wrong" ] && ok "$1 orders versions" || no "$1 orders versions" "$wrong"
+}
+check_order "template/lookup/version-gt.sh" "$REPO/skill/template/lookup/version-gt.sh"
+check_order "bin/kit-lib.sh" "$REPO/skill/bin/kit-lib.sh"
+sed -n '/^version_gt() {$/,/^}$/p' "$out/update.sh" > "$TMP/vg-update.sh"
+check_order "a generated update.sh" "$TMP/vg-update.sh"
+sed -n '/^version_gt() {$/,/^}$/p' "$out/lib/update-check.sh" > "$TMP/vg-uc.sh"
+check_order "a generated lib/update-check.sh" "$TMP/vg-uc.sh"
+grep -n '^[^#]*sort -V' "$out/update.sh" "$out/lib/update-check.sh" "$REPO/skill/bin/kit-lib.sh" \
+  "$REPO/skill/template/monorepo/dot-github/workflows/release.yml" >"$TMP/o" \
+  && no "nothing compares versions with sort -V" "$(head -3 "$TMP/o")" || ok "nothing compares versions with sort -V"
+
+echo "the standalone release workflow's tag check"
+step_of(){ awk -v want="$2" '
+  /^      - / { name = ""; inrun = 0 }
+  /^      - name: / { name = substr($0, index($0, ": ") + 2); next }
+  name == want && /^        run: \|/ { inrun = 1; next }
+  inrun { if ($0 ~ /^          / || $0 == "") print substr($0, 11); else inrun = 0 }
+' "$1"; }
+step_of "$out/.github/workflows/release.yml" "Check the tag is a version" > "$TMP/wf-tag.sh"
+[ -s "$TMP/wf-tag.sh" ] && ok "the step is found" || no "the step is found" "empty"
+bad=""
+for t in v1.2.3 v1.2.3.4 v0.2.0-rc3 v3.0.0-rc v1.0.0-alpha1 v2.3.4-beta8; do
+  TAG=$t bash -e "$TMP/wf-tag.sh" >/dev/null 2>&1 || bad="$bad $t"
+done
+[ -z "$bad" ] && ok "accepts X.Y.Z, X.Y.Z.W and -alpha/-beta/-rc suffixes" || no "accepts X.Y.Z, X.Y.Z.W and -alpha/-beta/-rc suffixes" "refused:$bad"
+bad=""
+for t in v1.2 v1.2.3.4.5 v1.2.3-foo v1.2.3-rc1-x 1.2.3 vx.y.z; do
+  TAG=$t bash -e "$TMP/wf-tag.sh" >/dev/null 2>&1 && bad="$bad $t"
+done
+[ -z "$bad" ] && ok "refuses any other tag" || no "refuses any other tag" "accepted:$bad"
+
+echo "release channels"
+# A stub GitHub: /releases/latest answers v1.5.0 (or $STUB_LATEST); the
+# /releases list carries pre-releases too, newest first, and a tag that is not
+# a version. Each call's URL is logged, so a test can see what was asked.
+mkdir -p "$TMP/ch-stub"
+cat > "$TMP/ch-stub/curl" <<STUB
+#!/bin/sh
+for a; do url=\$a; done
+echo "\$url" >> "$TMP/ch-calls"
+case "\$url" in
+  *'/releases?per_page='*)
+    printf '%s\n200' '[{"tag_name":"v2.0.0-rc2","html_url":"x","author":{"html_url":"y"}},{"tag_name":"nightly"},{"tag_name":"v2.0.0-rc10"},{"tag_name":"v1.5.0"}]' ;;
+  *) printf '%s\n200' "{\"tag_name\":\"v\${STUB_LATEST:-1.5.0}\",\"html_url\":\"https://example.invalid/latest\"}" ;;
+esac
+STUB
+chmod +x "$TMP/ch-stub/curl"
+CH="$XDG_STATE_HOME/test-hook/channel"
+echo 1.0.0 > "$out/VERSION"; rm -f "$CH"
+chk(){ PATH="$TMP/ch-stub:$PATH" "$out/update.sh" --check "$@" >"$TMP/o" 2>&1; }
+chk; grep -q "v1.5.0 is available" "$TMP/o" && grep -q "(stable channel)" "$TMP/o" \
+  && ok "the stable channel offers the newest stable release" || no "the stable channel offers the newest stable release" "$(tail -3 "$TMP/o")"
+"$out/lib/update-check.sh" record-install 1.0.0 "$out"
+PATH="$TMP/ch-stub:$PATH" "$out/lib/update-check.sh" check --force
+chk --pre
+grep -q "v2.0.0-rc10 is available" "$TMP/o" && grep -q 'releases/tag/v2.0.0-rc10' "$TMP/o" \
+  && ok "--pre offers the highest version, pre-releases included" || no "--pre offers the highest version, pre-releases included" "$(tail -4 "$TMP/o")"
+[ "$(cat "$CH" 2>/dev/null)" = pre ] && ok "--pre records the channel" || no "--pre records the channel" "$(cat "$CH" 2>&1)"
+[ ! -s "$XDG_STATE_HOME/test-hook/available" ] \
+  && ok "--pre clears what the last check found" || no "--pre clears what the last check found" "$(cat "$XDG_STATE_HOME/test-hook/available")"
+chk; grep -q "v2.0.0-rc10 is available" "$TMP/o" && grep -q "(pre channel)" "$TMP/o" \
+  && ok "and keeps to it on the next run" || no "and keeps to it on the next run" "$(tail -3 "$TMP/o")"
+PATH="$TMP/ch-stub:$PATH" "$out/lib/update-check.sh" check --force
+"$out/lib/update-check.sh" status >"$TMP/o"
+grep -q 'channel: *pre' "$TMP/o" && grep -q 'available: *2.0.0-rc10' "$TMP/o" \
+  && ok "update-check.sh follows the channel" || no "update-check.sh follows the channel" "$(cat "$TMP/o")"
+[ "$("$out/lib/update-check.sh" badge)" = "⬆ v2.0.0-rc10" ] \
+  && ok "and its badge shows the pre-release" || no "and its badge shows the pre-release" "$("$out/lib/update-check.sh" badge)"
+chk --stable; grep -q "v1.5.0 is available" "$TMP/o" && [ ! -e "$CH" ] \
+  && ok "--stable goes back to stable releases" || no "--stable goes back to stable releases" "$(tail -3 "$TMP/o"; ls "$CH" 2>&1)"
+[ -z "$("$out/lib/update-check.sh" badge)" ] \
+  && ok "and clears the pre-release the badge showed" || no "and clears the pre-release the badge showed" "$("$out/lib/update-check.sh" badge)"
+echo 2.0.0-rc2 > "$out/VERSION"
+STUB_LATEST=2.0.0 chk; grep -q "v2.0.0 is available" "$TMP/o" \
+  && ok "a release candidate is offered its final release" || no "a release candidate is offered its final release" "$(tail -3 "$TMP/o")"
+"$out/lib/update-check.sh" record-install 2.0.0-rc2 "$out"
+STUB_LATEST=2.0.0 PATH="$TMP/ch-stub:$PATH" "$out/lib/update-check.sh" check --force
+[ "$("$out/lib/update-check.sh" badge)" = "⬆ v2.0.0" ] \
+  && ok "and so is update-check.sh" || no "and so is update-check.sh" "badge: $("$out/lib/update-check.sh" badge)"
+chk; grep -q "already on the newest release" "$TMP/o" \
+  && ok "a stable release below the candidate is not offered" || no "a stable release below the candidate is not offered" "$(tail -3 "$TMP/o")"
+chk --version v1.5.0; grep -q "v1.5.0 requested" "$TMP/o" && grep -q 'releases/tag/v1.5.0' "$TMP/o" \
+  && ok "--version names one release, older ones included" || no "--version names one release, older ones included" "$(tail -3 "$TMP/o")"
+: > "$TMP/ch-calls"; chk --version=1.4.0.2
+grep -q "v1.4.0.2 requested" "$TMP/o" && [ ! -s "$TMP/ch-calls" ] \
+  && ok "--version=X works too, without asking for the newest" || no "--version=X works too, without asking for the newest" "$(tail -2 "$TMP/o"; cat "$TMP/ch-calls")"
+chk --version 2.0.0-rc2; grep -q "already installed" "$TMP/o" \
+  && ok "--version of what is installed does nothing" || no "--version of what is installed does nothing" "$(tail -2 "$TMP/o")"
+chk --version 1.2.3-foo && no "--version refuses what is not a version" "exited 0" \
+  || { grep -q "is not a version" "$TMP/o" && ok "--version refuses what is not a version" || no "--version refuses what is not a version" "$(tail -2 "$TMP/o")"; }
+printf '#!/bin/sh\nprintf %s\n' "'[]\n200'" > "$TMP/stub/curl"
+PATH="$TMP/stub:$PATH" "$out/update.sh" --check --pre >"$TMP/o" 2>&1 \
+  && no "the pre-release channel stops when there is no release" "exited 0" \
+  || { grep -q "no releases yet" "$TMP/o" && ok "the pre-release channel stops when there is no release" \
+       || no "the pre-release channel stops when there is no release" "$(tail -2 "$TMP/o")"; }
+rm -f "$CH"; echo 0.1.0 > "$out/VERSION"; "$out/lib/update-check.sh" clear
 unset XDG_STATE_HOME
 
 "$NEW" --name test-bare --kind hook --dir "$TMP" --no-release >/dev/null 2>&1
@@ -261,6 +378,28 @@ VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check >"$TMP/o" 2>&1 \
   && no "update.sh stops when versions.txt has no line for it" "exited 0" \
   || { grep -q "lists no release of mono-hook" "$TMP/o" && ok "update.sh stops when versions.txt has no line for it" \
        || no "update.sh stops when versions.txt has no line for it" "$(tail -2 "$TMP/o")"; }
+# The pre-release column: the stable channel reads column 2, --pre the higher
+# of 2 and 3. A package with only pre-releases has "-" in column 2.
+export XDG_STATE_HOME="$TMP/mono-state"
+printf 'another-pkg 9.0.0 9.1.0-rc1\nmono-hook 0.2.0 0.3.0-rc1\n' > "$TMP/versions.txt"
+VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check >"$TMP/o" 2>&1
+grep -q "v0.2.0 is available" "$TMP/o" \
+  && ok "the stable channel ignores the pre-release column" || no "the stable channel ignores the pre-release column" "$(tail -3 "$TMP/o")"
+VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check --pre >"$TMP/o" 2>&1
+grep -q "v0.3.0-rc1 is available" "$TMP/o" && grep -q 'releases/tag/mono-hook-v0.3.0-rc1' "$TMP/o" \
+  && ok "--pre reads the pre-release column" || no "--pre reads the pre-release column" "$(tail -3 "$TMP/o")"
+printf 'mono-hook - 0.2.0-rc2\n' > "$TMP/versions.txt"
+VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check --stable >"$TMP/o" 2>&1 \
+  && no "with only a pre-release, the stable channel finds nothing" "exited 0" \
+  || { grep -q "lists no release of mono-hook" "$TMP/o" && ok "with only a pre-release, the stable channel finds nothing" \
+       || no "with only a pre-release, the stable channel finds nothing" "$(tail -2 "$TMP/o")"; }
+VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check --pre >"$TMP/o" 2>&1
+grep -q "v0.2.0-rc2 is available" "$TMP/o" \
+  && ok "and the pre-release channel finds it" || no "and the pre-release channel finds it" "$(tail -3 "$TMP/o")"
+VERSIONS_URL="file://$TMP/versions.txt" "$P/update.sh" --check --version 0.0.9 >"$TMP/o" 2>&1
+grep -q 'releases/tag/mono-hook-v0.0.9' "$TMP/o" \
+  && ok "--version names the package's own tag" || no "--version names the package's own tag" "$(tail -3 "$TMP/o")"
+unset XDG_STATE_HOME
 "$NEW" --name mono-skill --kind skill --monorepo "$M" --no-release >/dev/null 2>&1
 [ ! -e "$M/packages/mono-skill/PAYLOAD" ] && [ ! -e "$M/packages/mono-skill/update.sh" ] \
   && ok "--no-release leaves out PAYLOAD and the update machinery" || no "--no-release leaves out PAYLOAD and the update machinery" "present"
@@ -346,7 +485,7 @@ release(){ (
   bash -e "$TMP/wf-parse.sh" || exit 1
   set -a; . "$GITHUB_ENV"; set +a
   bash -e "$TMP/wf-build.sh" || exit 2
-  [ -n "$PRERELEASE" ] || bash -e "$TMP/wf-versions.sh" || exit 3
+  bash -e "$TMP/wf-versions.sh" || exit 3
 ) >"$TMP/o" 2>&1; }
 listed(){ git --git-dir="$TMP/wf-remote.git" show versions:versions.txt 2>/dev/null; }
 
@@ -363,10 +502,25 @@ CLAUDE_DIR="$TMP/wf-claude" "$TMP/wf-unpack/mono-hook/install.sh" --yes >"$TMP/o
   && ok "versions.txt lists it" || no "versions.txt lists it" "$(listed)"
 release mono-hook2-v0.3.0 && [ "$(listed | tr '\n' ,)" = "mono-hook 0.1.0,mono-hook2 0.3.0," ] \
   && ok "a second package adds its own line" || no "a second package adds its own line" "$(listed | tr '\n' ,)"
-release mono-hook-v0.2.0-rc1 && [ "$(listed | head -1)" = "mono-hook 0.1.0" ] \
-  && ok "a pre-release leaves versions.txt alone" || no "a pre-release leaves versions.txt alone" "$(listed | tr '\n' ,) $(tail -2 "$TMP/o")"
+release mono-hook-v0.2.0-rc1 && [ "$(listed | head -1)" = "mono-hook 0.1.0 0.2.0-rc1" ] \
+  && ok "a pre-release goes in the third column" || no "a pre-release goes in the third column" "$(listed | tr '\n' ,) $(tail -2 "$TMP/o")"
+release mono-hook-v0.2.0-rc10 && release mono-hook-v0.2.0-rc2 && [ "$(listed | head -1)" = "mono-hook 0.1.0 0.2.0-rc10" ] \
+  && ok "a lower pre-release never replaces a higher one" || no "a lower pre-release never replaces a higher one" "$(listed | tr '\n' ,)"
+release mono-hook-v0.1.0.1 && [ "$(listed | head -1)" = "mono-hook 0.1.0.1 0.2.0-rc10" ] \
+  && ok "a four-part build tweak is a stable release, and keeps a higher pre-release" || no "a four-part build tweak is a stable release, and keeps a higher pre-release" "$(listed | tr '\n' ,) $(tail -2 "$TMP/o")"
 release mono-hook-v0.2.0 && release mono-hook-v0.1.5 && [ "$(listed | head -1)" = "mono-hook 0.2.0" ] \
-  && ok "a lower version never replaces a higher one" || no "a lower version never replaces a higher one" "$(listed | tr '\n' ,)"
+  && ok "the final release clears its candidate, and a lower version never replaces a higher one" || no "the final release clears its candidate, and a lower version never replaces a higher one" "$(listed | tr '\n' ,)"
+release mono-hook-v0.1.9-rc1 && [ "$(listed | head -1)" = "mono-hook 0.2.0" ] \
+  && ok "a pre-release below the stable version is not listed" || no "a pre-release below the stable version is not listed" "$(listed | tr '\n' ,)"
+release mono-hook2-v0.4.0-beta1 && [ "$(listed | grep '^mono-hook2 ')" = "mono-hook2 0.3.0 0.4.0-beta1" ] \
+  && release mono-hook2-v0.4.0-beta2 && [ "$(listed | grep '^mono-hook2 ')" = "mono-hook2 0.3.0 0.4.0-beta2" ] \
+  && ok "a second package keeps its own pre-release column" || no "a second package keeps its own pre-release column" "$(listed | tr '\n' ,)"
+release mono-hook-v0.3.0-foo && no "a suffix other than alpha, beta or rc fails" "accepted it" \
+  || ok "a suffix other than alpha, beta or rc fails"
+release mono-hook-v0.3.0.1.2 && no "a five-part version fails" "accepted it" \
+  || ok "a five-part version fails"
+sed -n '/^version_gt() {$/,/^}$/p' "$TMP/wf-versions.sh" > "$TMP/vg-wf.sh"
+check_order "the monorepo workflow" "$TMP/vg-wf.sh"
 release not-a-release && no "a tag not of the form <package>-vX.Y.Z fails" "accepted it" \
   || ok "a tag not of the form <package>-vX.Y.Z fails"
 release no-such-package-v1.0.0 && no "a tag naming no package fails" "accepted it" \

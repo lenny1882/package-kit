@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # Update __PKG__ to its newest release, then re-run the installer.
 #
-# "Newest" is whatever the release lookup below reports; a draft or a
-# pre-release is never offered, no matter how its version number sorts. This
+# "Newest" is whatever the release lookup below reports. A draft is never
+# offered, and a pre-release (1.3.0-rc2, 2.0.0-beta1) only on the pre-release
+# channel, which --pre turns on for this install and --stable turns off. This
 # downloads that release's __PKG__.tar.gz asset and extracts it over this
 # directory, so it works the same whether you installed from a downloaded
 # tarball or a git clone — no git required.
 #
-#   ./update.sh            check, ask, upgrade, reinstall
-#   ./update.sh --check    report what is available and stop
-#   ./update.sh --yes      no prompts (the reinstall inherits this)
+#   ./update.sh                  check, ask, upgrade, reinstall
+#   ./update.sh --check          report what is available and stop
+#   ./update.sh --yes            no prompts (the reinstall inherits this)
+#   ./update.sh --pre            follow pre-releases from now on, then update
+#   ./update.sh --stable         follow stable releases only from now on
+#   ./update.sh --version 1.2.0  install exactly that release, older or newer;
+#                                the channel is left as it is
 #
 # Any other options are passed straight through to install.sh, so
 # `./update.sh --link` upgrades a symlinked development install.
@@ -30,14 +35,22 @@ CURL=(curl)
 }
 CURRENT="$(head -1 "$REPO/VERSION" | tr -d '[:space:]')"
 
-CHECK_ONLY=0; ASSUME_YES=0; PASSTHROUGH=()
-for a in "$@"; do
-  case "$a" in
-    --check)   CHECK_ONLY=1 ;;
-    --yes|-y)  ASSUME_YES=1; PASSTHROUGH+=("$a") ;;
-    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *)         PASSTHROUGH+=("$a") ;;
+# The channel is kept beside lib/update-check.sh's state, which reads it too.
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/$PROJECT"
+
+CHECK_ONLY=0; ASSUME_YES=0; PASSTHROUGH=(); SET_CHANNEL=""; WANT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check)    CHECK_ONLY=1 ;;
+    --yes|-y)   ASSUME_YES=1; PASSTHROUGH+=("$1") ;;
+    --pre)      SET_CHANNEL=pre ;;
+    --stable)   SET_CHANNEL=stable ;;
+    --version)  WANT="${2:-}"; shift ;;
+    --version=*) WANT="${1#--version=}" ;;
+    -h|--help)  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)          PASSTHROUGH+=("$1") ;;
   esac
+  shift
 done
 
 say()  { printf '%s\n' "$*"; }
@@ -52,20 +65,42 @@ confirm() {
 
 __LOOKUP__
 
-say "== $PROJECT — installed v$CURRENT"
-say "   asking github.com/$GITHUB_SLUG for the newest release"
-
-release_lookup || die "$lookup_error"
-
-# sort -V puts 1.10.0 above 1.9.0, which a string comparison gets backwards.
-if [ "$latest" = "$CURRENT" ] \
-   || [ "$(printf '%s\n%s\n' "$CURRENT" "$latest" | sort -V | tail -1)" = "$CURRENT" ]; then
-  say "   already on the newest release (latest: v$latest)"
-  exit 0
+WANT="${WANT#v}"
+if [ -n "$WANT" ] && ! printf '%s' "$WANT" | grep -Eq "$VERSION_RE"; then
+  die "--version $WANT is not a version: give one like 1.2.3, 1.2.3.4 or 1.3.0-rc2."
 fi
 
-say
-say "   v$latest is available."
+if [ -n "$SET_CHANNEL" ]; then
+  mkdir -p "$STATE"
+  if [ "$SET_CHANNEL" = pre ]; then echo pre > "$STATE/channel"; else rm -f "$STATE/channel"; fi
+  # What the last daily check found was found on the other channel.
+  [ -x "$REPO/lib/update-check.sh" ] && "$REPO/lib/update-check.sh" clear >/dev/null 2>&1 || true
+fi
+CHANNEL=stable
+[ "$(head -1 "$STATE/channel" 2>/dev/null | tr -d '[:space:]')" = pre ] && CHANNEL=pre
+
+say "== $PROJECT — installed v$CURRENT ($CHANNEL channel)"
+[ "$SET_CHANNEL" = pre ]    && say "   now following pre-releases; ./update.sh --stable goes back"
+[ "$SET_CHANNEL" = stable ] && say "   now following stable releases only"
+
+if [ -n "$WANT" ]; then
+  # A named version is installed whether it is older or newer: --version is
+  # also how a pre-release is left for the stable release before it.
+  [ "$WANT" = "$CURRENT" ] && { say "   v$WANT is already installed"; exit 0; }
+  latest="$WANT"
+  release_for "$WANT"
+  say
+  say "   v$latest requested."
+else
+  say "   asking github.com/$GITHUB_SLUG for the newest release"
+  release_lookup || die "$lookup_error"
+  if ! version_gt "$CURRENT" "$latest"; then
+    say "   already on the newest release (latest: v$latest)"
+    exit 0
+  fi
+  say
+  say "   v$latest is available."
+fi
 [ -n "$rel_url" ] && say "   release notes: $rel_url"
 say
 
@@ -74,14 +109,18 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-confirm "   Update now?" || { say "   Left alone."; exit 0; }
+if [ -n "$WANT" ]; then
+  confirm "   Install v$latest in place of v$CURRENT?" || { say "   Left alone."; exit 0; }
+else
+  confirm "   Update now?" || { say "   Left alone."; exit 0; }
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 asset_url="https://github.com/$GITHUB_SLUG/releases/download/$tag/$TARBALL_NAME"
 say "   downloading $TARBALL_NAME (v$latest)"
 curl -fsSL -o "$tmp/$TARBALL_NAME" "$asset_url" \
-  || die "Could not download $asset_url"
+  || die "Could not download $asset_url${WANT:+ — is there a release v$WANT?}"
 
 # pre_update and post_update come from the new release's manifest.sh, which
 # can know every version before it; the installed one cannot know what comes

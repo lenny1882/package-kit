@@ -34,11 +34,15 @@ startup, so restart Claude Code afterwards.
 
 ## Update
 
-    ./update.sh            check, ask, upgrade, reinstall
-    ./update.sh --check    report what is available and stop
+    ./update.sh                  check, ask, upgrade, reinstall
+    ./update.sh --check          report what is available and stop
+    ./update.sh --pre            follow pre-releases (1.3.0-rc2) from now on
+    ./update.sh --stable         go back to stable releases only
+    ./update.sh --version 1.2.0  install exactly that release, older or newer
 
-Reads the newest GitHub Release, so drafts and pre-releases are skipped. Works
-from a downloaded tarball as well as a clone — no git needed.
+Reads the newest GitHub Release. Drafts are skipped, and so are pre-releases
+unless `--pre` has been run on this install; the update notice follows the same
+setting. Works from a downloaded tarball as well as a clone — no git needed.
 
 ## Uninstall
 

@@ -6,8 +6,10 @@
 # state file. It never fetches, never touches the install directory, and never
 # installs anything — upgrading is always an explicit `./update.sh`.
 #
-# A release left as a draft or marked pre-release is never reported, no
-# matter how its version number sorts. update.sh downloads that release's
+# A release left as a draft is never reported. A pre-release is reported only
+# on the pre-release channel, which `./update.sh --pre` turns on by writing
+# "pre" to the channel file in the state directory; on the stable channel it is
+# never reported, no matter how its version number sorts. update.sh downloads that release's
 # __PKG__.tar.gz asset directly — no git involved, so this works the same
 # whether the install came from a git clone or a downloaded tarball.
 #
@@ -35,7 +37,7 @@
 #   session-start     hook-json, then today's check and claude-check in the
 #                     background; what install.sh registers on SessionStart
 #   claude-check      run claude_updated if Claude Code's version changed
-#   status            installed / available / last checked
+#   status            installed / channel / available / last checked
 #   record-install <version> <repo-dir>    called by install.sh
 #   clear             forget what the last check found
 
@@ -52,18 +54,18 @@ AVAIL="$STATE/available"
 URL_F="$STATE/available-url"
 INSTALLED="$STATE/installed"
 REPO_F="$STATE/repo-dir"
+CHANNEL_F="$STATE/channel"
 
 read_file() { cat "$1" 2>/dev/null | head -1 | tr -d '[:space:]'; }
 
-# True when $2 is a strictly higher version than $1. sort -V orders 1.9.0
-# below 1.10.0, which a string comparison would get backwards.
-newer_than() {
-  [ -n "$2" ] || return 1
-  [ "$1" = "$2" ] && return 1
-  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]
-}
+CHANNEL=stable
+[ "$(read_file "$CHANNEL_F")" = pre ] && CHANNEL=pre
 
 __LOOKUP__
+
+# True when $2 is a strictly higher version than $1; version_gt, above, ranks
+# a pre-release below its own final release.
+newer_than() { version_gt "$1" "$2"; }
 
 update_pending() {
   local have want
@@ -198,6 +200,7 @@ case "${1:-status}" in
   status)
     printf '%s\n' "$DISPLAY_NAME"
     printf '  installed:    %s\n' "$(read_file "$INSTALLED" || true)"
+    printf '  channel:      %s\n' "$CHANNEL"
     printf '  available:    %s\n' "$(read_file "$AVAIL" | grep . || echo '(none found)')"
     printf '  release url:  %s\n' "$(read_file "$URL_F" | grep . || echo '-')"
     printf '  last checked: %s\n' "$(read_file "$STAMP" | grep . || echo 'never')"

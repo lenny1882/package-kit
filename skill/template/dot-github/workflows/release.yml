@@ -12,9 +12,11 @@ name: Release
 # the only place tags get created, and it only ever tags release/vX.x after
 # merging main into it. Follow that skill and this trigger is safe as-is.
 #
-# A tag with a hyphen (v1.2.0-rc1) is published as a pre-release, so it's
-# skipped by /releases/latest and won't be offered to anyone running the
-# stable update flow.
+# A tag is vX.Y.Z, or vX.Y.Z.W for a build tweak, optionally followed by
+# -alpha, -beta or -rc with an optional number: v1.2.0, v1.2.0.1,
+# v2.0.0-beta3, v3.0.0-rc. Any other tag fails the first step. One with a
+# suffix is published as a pre-release, so it's skipped by /releases/latest
+# and only offered to an install that has run ./update.sh --pre.
 #
 # This is the primary distribution method: install.sh/README point people at
 # a downloaded tarball rather than a git clone, and update.sh downloads this
@@ -42,6 +44,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the tag is a version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)[0-9]*)?$ ]]; then
+            echo "::error::$TAG is not vX.Y.Z or vX.Y.Z.W, with an optional -alphaN, -betaN or -rcN"; exit 1
+          fi
 
       - name: Build install tarball
         env:

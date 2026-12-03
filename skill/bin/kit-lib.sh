@@ -49,9 +49,39 @@ kit_record() {
   done
 }
 
-# True when $2 is a strictly higher version than $1.
-kit_newer_than() {
-  [ -n "$2" ] || return 1
-  [ "$1" = "$2" ] && return 1
-  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]
+# True when $2 is a strictly higher version than $1, with a pre-release below
+# its own final release (1.4.0-rc1 < 1.4.0). version_gt is a copy of
+# template/lookup/version-gt.sh; test/run-tests.sh checks every copy.
+kit_newer_than() { version_gt "$1" "$2"; }
+
+version_gt() {
+  local a=$1 b=$2 ac bc ap="" bp="" i x y al bl ar br an bn
+  [ -n "$b" ] || return 1
+  [ -n "$a" ] || return 0
+  ac=${a%%-*}; bc=${b%%-*}
+  [ "$a" = "$ac" ] || ap=${a#*-}
+  [ "$b" = "$bc" ] || bp=${b#*-}
+  local IFS=.
+  # shellcheck disable=SC2206
+  local -a as=($ac) bs=($bc)
+  i=0
+  while [ "$i" -lt "${#as[@]}" ] || [ "$i" -lt "${#bs[@]}" ]; do
+    x=${as[i]:-0}; y=${bs[i]:-0}
+    x=${x//[!0-9]/}; y=${y//[!0-9]/}
+    x=$((10#${x:-0})); y=$((10#${y:-0}))
+    [ "$y" -gt "$x" ] && return 0
+    [ "$y" -lt "$x" ] && return 1
+    i=$((i + 1))
+  done
+  [ "$ap" = "$bp" ] && return 1
+  [ -n "$bp" ] || return 0   # b is the final release a was a pre-release of
+  [ -n "$ap" ] || return 1
+  al=${ap%%[0-9]*}; bl=${bp%%[0-9]*}
+  case $al in alpha) ar=1 ;; beta) ar=2 ;; rc) ar=3 ;; *) ar=0 ;; esac
+  case $bl in alpha) br=1 ;; beta) br=2 ;; rc) br=3 ;; *) br=0 ;; esac
+  [ "$br" -eq "$ar" ] || { [ "$br" -gt "$ar" ]; return; }
+  [ "$bl" = "$al" ] || { [[ $bl > $al ]]; return; }
+  an=${ap#"$al"}; bn=${bp#"$bl"}
+  an=${an//[!0-9]/}; bn=${bn//[!0-9]/}
+  [ "$((10#${bn:-0}))" -gt "$((10#${an:-0}))" ]
 }
