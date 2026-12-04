@@ -10,10 +10,10 @@ everything else.
   VERSION                          bare X.Y.Z, one line
   manifest.sh                      what gets installed and registered
   install.sh                       --link --yes --dry-run
-  uninstall.sh                     --yes --keep-settings --keep-state
+  uninstall.sh                     --yes --keep-settings --keep-state --keep-folder
   update.sh                        newest GitHub Release, no git needed
   lib/update-check.sh              the once-a-day update notice
-  hooks/ | skill/ | bin/           the thing itself
+  hooks/ | skill/ | bin/ | plugin/  the thing itself
   test/run-tests.sh                behaviour first, installer second
   test/installer-tests.sh          the installer tests, sourced; the kit's
   .kit/                            what the kit generated; reference/upgrade.md
@@ -205,6 +205,50 @@ All optional. The installers check for each with `declare -F`.
   reported as a failed uninstall, not undone. Skipped when
   `KIT_SKIP_MACHINE_HOOKS=1` is set. It runs under `--keep-state` and
   `--keep-settings` too.
+
+## A mod
+
+A mod is a Claude Code plugin with a hooks module: `plugin/` holds
+`.claude-plugin/plugin.json`, `hooks/hooks.json` naming `./register.tsx`,
+`hooks/register.tsx`, its `*.test.ts`, and `types/index.d.ts` when it keeps
+values in `$.state`. The plugin-authoring skill has the API.
+
+It is not copied anywhere. `install.sh` writes `.claude-plugin/marketplace.json`
+in the package directory, listing `plugin/` by the relative path `./plugin`,
+then runs `claude plugin marketplace add <package directory>` and
+`claude plugin install <mod>@<mod> --scope user`. A plugin whose marketplace
+is a local folder and whose source is a relative path is read from that
+folder, so the installed mod is `<tools-dir>/<package>/plugin` itself:
+`claude plugin list` shows it as `Read from:`. That is why the release tarball
+unpacked into `<tools-dir>/<package>` is the install, and why `update.sh`
+unpacking the next release over it is the whole update; a running session
+picks it up with `/reload-plugins`. Re-running `install.sh` skips what is
+already registered, and replaces a marketplace of the same name added from
+another directory.
+
+Each package is a marketplace of one, named after the package, in a monorepo
+too: every package installs from its own tarball with nothing else from the
+repo present, so there is no folder a repo-wide marketplace could list them
+from.
+
+- **`REQUIRES`** in `manifest.sh` lists the commands the mod runs, such as
+  `perl`. `install.sh` checks them with `jq`, and `claude` for a mod, before
+  it installs anything. Any kind of package can set it.
+- **`build`** stamps `plugin.json`'s `version` from the tag, so a mod's
+  manifest says `0.0.0` in the repo and the release's version once released.
+- **No `settings.json` entries.** `claude plugin` writes Claude Code's own
+  records; `UPDATE_NOTICE=0` leaves out the SessionStart update notice.
+- **`uninstall.sh`** runs `claude plugin uninstall`, then
+  `claude plugin marketplace remove`, then deletes the package directory,
+  unless it is a git checkout or `--keep-folder` is given.
+- **Tests.** `test/installer-tests.sh` runs `claude plugin validate plugin`,
+  which has to print `✔ Validation passed`, and `claude plugin test plugin`
+  when there is a `*.test.ts(x)`. It installs into a throwaway config
+  directory (`CLAUDE_CONFIG_DIR`, set from `CLAUDE_DIR`) and checks the plugin
+  is read from `plugin/`. `claude plugin validate` tries to reach
+  api.anthropic.com and passes without it. Its plugin-directory warnings
+  (README, LICENSE, icon, author) are for a directory listing and do not fail
+  it.
 
 ## Registering a hook
 

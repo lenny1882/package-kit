@@ -39,7 +39,9 @@ on. A missing inventory is not a reason to stop.
 Decide with the user, not for them:
 
 - **Which kind.** `hook` fires on a Claude Code event; `skill` is instructions
-  Claude loads on demand; `command` is an executable on `PATH`. A thing that
+  Claude loads on demand; `command` is an executable on `PATH`; `mod` is a
+  Claude Code plugin with a hooks module, installed through `claude plugin`
+  (`reference/layout.md`, "A mod"). A thing that
   needs to *stop* Claude doing something is a hook. A thing that tells Claude
   *how* to do something is a skill.
 - **Where it lives.** Ask, and offer what this machine already uses: the
@@ -58,7 +60,7 @@ Decide with the user, not for them:
 
 ```bash
 "$HOME/.claude/skills/claude-package-kit/bin/new-package.sh" \
-  --name <kebab-case-name> --kind hook|skill|command [--dir <where>]
+  --name <kebab-case-name> --kind hook|skill|command|mod [--dir <where>]
 ```
 
 Add `--no-release` for something that will never be published — it leaves out

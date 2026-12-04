@@ -53,7 +53,7 @@ setting. Works from a downloaded tarball as well as a clone — no git needed.
 Ask for something to be built and the skill should load on its own. By hand:
 
     ~/.claude/skills/claude-package-kit/bin/new-package.sh \
-      --name my-thing --kind hook|skill|command [--dir <where>] [--no-release]
+      --name my-thing --kind hook|skill|command|mod [--dir <where>] [--no-release]
 
 That creates the directory with the machinery filled in and three things left
 marked: the source file, `manifest.sh`, and the behaviour tests. The generated
@@ -137,7 +137,10 @@ having as more than a template:
 Scaffolds one package of each kind, checks no placeholder survives, then
 installs, re-installs, dry-runs and uninstalls the generated hook package
 against a throwaway config — including that it leaves another package's hooks
-alone. It scaffolds a monorepo root and a package inside it, and checks the
+alone. A scaffolded mod is run through `claude plugin validate`, `claude plugin
+test`, a real `claude plugin` install and uninstall against a throwaway config
+directory, and a tarball install, so the `claude` CLI has to be on `PATH`. It
+scaffolds a monorepo root and a package inside it, and checks the
 package finds its version in `versions.txt`. It then does the same to this repo
 itself, so the kit is held to the layout it hands out.
 

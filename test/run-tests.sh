@@ -38,7 +38,7 @@ grep -q "session-start migration" "$TMP/o" \
   && no "rejects an unknown kind" "accepted it" || ok "rejects an unknown kind"
 
 echo "scaffolding"
-for kind in hook skill command; do
+for kind in hook skill command mod; do
   out="$TMP/test-$kind"
   "$NEW" --name "test-$kind" --kind "$kind" --dir "$TMP" >/dev/null 2>&1
   [ -d "$out" ] && ok "$kind: created" || { no "$kind: created" "nothing there"; continue; }
@@ -94,6 +94,9 @@ grep -q -- 'manifest.sh install.sh uninstall.sh update.sh VERSION README.md' "$o
 # so a tarball install had no update check while hook and command installs did.
 grep -q -- '-- skill lib manifest.sh' "$TMP/test-skill/.github/workflows/release.yml" \
   && ok "a skill's tarball carries lib/ too" || no "a skill's tarball carries lib/ too" "$(grep 'TAG" --' "$TMP/test-skill/.github/workflows/release.yml")"
+
+grep -q -- '-- plugin lib manifest.sh' "$TMP/test-mod/.github/workflows/release.yml" \
+  && ok "a mod's tarball carries plugin/ and lib/" || no "a mod's tarball carries plugin/ and lib/" "$(grep 'TAG" --' "$TMP/test-mod/.github/workflows/release.yml")"
 
 echo "the release lookup"
 # update.sh and lib/update-check.sh get their lookup inserted by the
@@ -955,6 +958,53 @@ KIT_SKIP_MACHINE_HOOKS=0 POSTUN_RC=3 "$H/uninstall.sh" --yes >"$TMP/o" 2>&1 \
 rm -f "$CLAUDE_DIR/postun-ran"
 cp "$TMP/manifest.orig" "$H/manifest.sh"
 
+echo "a mod"
+MD="$TMP/test-mod"
+for f in plugin/.claude-plugin/plugin.json plugin/hooks/hooks.json plugin/hooks/register.tsx plugin/hooks/register.test.ts; do
+  [ -f "$MD/$f" ] && ok "carries $f" || no "carries $f" "missing"
+done
+jq -e '.name == "test-mod"' "$MD/plugin/.claude-plugin/plugin.json" >/dev/null 2>&1 \
+  && ok "plugin.json is named after the package" || no "plugin.json is named after the package" "$(cat "$MD/plugin/.claude-plugin/plugin.json")"
+# The release workflow runs build() at the tag: plugin.json gets its version.
+cp -r "$MD" "$TMP/mod-build"
+( cd "$TMP/mod-build" && . ./manifest.sh && build 9.8.7 ) >/dev/null 2>&1
+jq -e '.version == "9.8.7"' "$TMP/mod-build/plugin/.claude-plugin/plugin.json" >/dev/null 2>&1 \
+  && ok "build stamps plugin.json with the release's version" || no "build stamps plugin.json with the release's version" "$(cat "$TMP/mod-build/plugin/.claude-plugin/plugin.json")"
+( cd "$TMP/mod-build" && . ./manifest.sh && printf '%s\n' "${BUILD_OUTPUTS[@]}" ) | grep -qx 'plugin/.claude-plugin/plugin.json' \
+  && ok "and lists it in BUILD_OUTPUTS, so the tarball carries the stamped one" || no "and lists it in BUILD_OUTPUTS, so the tarball carries the stamped one" "not listed"
+rm -rf "$TMP/mod-build"
+sed -i 's/^REQUIRES=()$/REQUIRES=(no-such-tool-kit-test)/' "$MD/manifest.sh"
+CLAUDE_DIR="$TMP/mod-claude" "$MD/install.sh" --yes >"$TMP/o" 2>&1 \
+  && no "a missing REQUIRES tool stops the install" "installed" \
+  || { grep -q "Missing: no-such-tool-kit-test" "$TMP/o" && ok "a missing REQUIRES tool stops the install" || no "a missing REQUIRES tool stops the install" "$(tail -3 "$TMP/o")"; }
+sed -i 's/^REQUIRES=(no-such-tool-kit-test)$/REQUIRES=()/' "$MD/manifest.sh"
+if command -v claude >/dev/null 2>&1; then
+  sed -i '/^no "behaviour is tested"/d' "$MD/test/run-tests.sh"
+  "$MD/test/run-tests.sh" >"$TMP/o" 2>&1 \
+    && ok "its own tests pass: validate, plugin test, install, uninstall, tarball" || no "its own tests pass: validate, plugin test, install, uninstall, tarball" "$(grep -A1 FAIL "$TMP/o" | head -8)"
+  # An install that has moved: the marketplace of the same name is re-added
+  # from the new directory, and the plugin is read from there.
+  cp -r "$MD" "$TMP/mod-a"; cp -r "$MD" "$TMP/mod-b"
+  CLAUDE_DIR="$TMP/mod-claude" "$TMP/mod-a/install.sh" --yes >/dev/null 2>&1
+  CLAUDE_DIR="$TMP/mod-claude" "$TMP/mod-b/install.sh" --yes >"$TMP/o" 2>&1
+  [ "$(CLAUDE_CONFIG_DIR="$TMP/mod-claude" claude plugin list --json 2>/dev/null | jq -r '.[] | select(.id == "test-mod@test-mod") | .readFromFolder')" = "$TMP/mod-b/plugin" ] \
+    && ok "a reinstall from another directory moves the plugin there" || no "a reinstall from another directory moves the plugin there" "$(tail -6 "$TMP/o")"
+  CLAUDE_DIR="$TMP/mod-claude" "$TMP/mod-b/uninstall.sh" --yes >/dev/null 2>&1
+  [ ! -e "$TMP/mod-b" ] && [ -d "$TMP/mod-a" ] \
+    && ok "uninstall removes its own directory only" || no "uninstall removes its own directory only" "$(ls -d "$TMP"/mod-? 2>&1)"
+  mkdir "$TMP/mod-a/.git"
+  CLAUDE_DIR="$TMP/mod-claude" "$TMP/mod-a/install.sh" --yes >/dev/null 2>&1
+  CLAUDE_DIR="$TMP/mod-claude" "$TMP/mod-a/uninstall.sh" --yes >/dev/null 2>&1
+  [ -d "$TMP/mod-a" ] && ok "and never a git checkout" || no "and never a git checkout" "removed it"
+  rm -rf "$TMP/mod-a"
+else
+  no "claude is on PATH" "the mod tests run the claude CLI"
+fi
+"$NEW" --name mono-mod --kind mod --monorepo "$M" >/dev/null 2>&1
+grep -q '^plugin lib manifest.sh' "$M/packages/mono-mod/PAYLOAD" \
+  && ok "a mod in a monorepo lists plugin/ in PAYLOAD" || no "a mod in a monorepo lists plugin/ in PAYLOAD" "$(cat "$M/packages/mono-mod/PAYLOAD" 2>&1)"
+rm -rf "$M/packages/mono-mod"
+
 echo "upgrading a package"
 UP="$REPO/skill/bin/upgrade-package.sh"
 bash -n "$UP" && ok "upgrade-package.sh parses" || no "upgrade-package.sh parses" "syntax error"
@@ -1043,6 +1093,12 @@ cp -r "$P" "$TMP/old-mono-copy"; rm -rf "$P/.kit"
 grep -q "slug=lenny1882/test-mono monorepo=1" "$TMP/o" && grep -q "up to date  *update.sh" "$TMP/o" \
   && ok "a monorepo package keeps its versions.txt lookup" || no "a monorepo package keeps its versions.txt lookup" "$(sed -n 3,14p "$TMP/o")"
 rm -rf "$P"; mv "$TMP/old-mono-copy" "$P"
+
+cp -r "$TMP/test-mod" "$TMP/old-mod"; rm -rf "$TMP/old-mod/.kit"
+"$UP" "$TMP/old-mod" >"$TMP/o" 2>&1
+grep -q "== old-mod (mod)\|== test-mod (mod)" "$TMP/o" \
+  && ok "upgrade-package.sh recognises a mod without .kit/" || no "upgrade-package.sh recognises a mod without .kit/" "$(sed -n 1,3p "$TMP/o")"
+rm -rf "$TMP/old-mod"
 
 echo "upgrading a monorepo root"
 "$UP" --root "$M" >"$TMP/o" 2>&1 && grep -q "0 to write, 0 left for you" "$TMP/o" \

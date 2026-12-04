@@ -72,6 +72,6 @@ printf '\n== %s (monorepo) created at %s\n\n' "$NAME" "$OUT"
 printf 'Next, in order:\n'
 printf '  1. Replace the placeholder sentence at the top of README.md.\n'
 printf '  2. Add each package:\n'
-printf '       %s/bin/new-package.sh --name <package> --kind hook|skill|command --monorepo %s\n' "$KIT" "$OUT"
+printf '       %s/bin/new-package.sh --name <package> --kind hook|skill|command|mod --monorepo %s\n' "$KIT" "$OUT"
 [ "$RELEASE" -eq 1 ] && printf '  3. Publishing (git init, a GitHub repo, /release) needs asking first.\n'
 printf '\n'

@@ -6,13 +6,13 @@
 #   --name <name>     package name, kebab-case; becomes the directory, the
 #                     script name, and the substring the installer uses to find
 #                     its own settings entries
-#   --kind <kind>     hook | skill | command
+#   --kind <kind>     hook | skill | command | mod
 #   --dir <dir>       where to create it (default: the current directory)
 #   --slug <slug>     GitHub owner/repo for update.sh and the README
 #                     (default: lenny1882/<name>)
 #   --payload "<...>" paths included in the release tarball
-#                     (default: by kind — hook "hooks lib", skill "skill",
-#                     command "bin lib")
+#                     (default: by kind — hook "hooks lib", skill "skill lib",
+#                     command "bin lib", mod "plugin lib")
 #   --no-release      leave out update.sh, lib/update-check.sh, the release
 #                     workflow and the release skill — for something that will
 #                     never be published
@@ -49,7 +49,7 @@ done
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 
 [ -n "$NAME" ] || die "--name is required"
-[ -n "$KIND" ] || die "--kind is required (hook, skill or command)"
+[ -n "$KIND" ] || die "--kind is required (hook, skill, command or mod)"
 case "$NAME" in
   *[!a-z0-9-]*|-*|*-) die "--name must be kebab-case: lower case, digits and hyphens" ;;
 esac
@@ -71,7 +71,7 @@ case " agents auth-recipes backups bin bridge-spawn cache commands daemon debug
 Code or another tool. A package's state lives in ~/.claude/<name>/, and
 uninstalling it would delete that directory. Pick another name." ;;
 esac
-[ -f "$TEMPLATE/manifest.$KIND.sh" ] || die "--kind must be hook, skill or command"
+[ -f "$TEMPLATE/manifest.$KIND.sh" ] || die "--kind must be hook, skill, command or mod"
 
 if [ -n "$MONO" ]; then
   [ -z "$DIR" ] || die "--dir and --monorepo cannot both be given: a monorepo package always goes in <root>/packages/"
@@ -88,6 +88,7 @@ if [ -z "$PAYLOAD" ]; then
     hook)    PAYLOAD="hooks lib" ;;
     skill)   PAYLOAD="skill lib" ;;
     command) PAYLOAD="bin lib" ;;
+    mod)     PAYLOAD="plugin lib" ;;
   esac
 fi
 [ "$RELEASE" -eq 1 ] || PAYLOAD="${PAYLOAD/ lib/}"
@@ -140,6 +141,13 @@ case "$KIND" in
   command)
     mkdir -p "$OUT/bin"
     sub < "$TEMPLATE/starters/bin/__PKG__" > "$OUT/bin/$NAME" ;;
+  mod)
+    # The plugin folder Claude Code reads: its manifest, the hooks module and a
+    # test of it. plugin.json's version is stamped from VERSION at release.
+    mkdir -p "$OUT/plugin/.claude-plugin" "$OUT/plugin/hooks"
+    for f in .claude-plugin/plugin.json hooks/hooks.json hooks/register.tsx hooks/register.test.ts; do
+      sub < "$TEMPLATE/starters/mod/$f" > "$OUT/plugin/$f"
+    done ;;
 esac
 
 if [ "$RELEASE" -eq 1 ]; then
@@ -188,6 +196,7 @@ chmod +x "$OUT"/*.sh "$OUT/test/run-tests.sh"
 printf '\n== %s (%s) created at %s\n\n' "$NAME" "$KIND" "$OUT"
 printf 'Next, in order:\n'
 printf '  1. Write the thing itself, and the comment saying why it exists.\n'
+[ "$KIND" = mod ] && printf '     For a mod that is plugin/hooks/register.tsx and its test; the API is in\n     the plugin-authoring skill. Runtime tools it needs go in REQUIRES.\n'
 printf '  2. Fill in manifest.sh — the parts marked EDIT decide what gets\n'
 printf '     registered and how the installer proves it works.\n'
 printf '  3. Replace the TODO in test/run-tests.sh with tests of the behaviour.\n'

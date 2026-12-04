@@ -27,7 +27,7 @@ When it is not:
 
 ```bash
 new-monorepo.sh --name <repo> [--dir <where>] [--slug <owner/repo>] [--no-release]
-new-package.sh  --name <package> --kind hook|skill|command --monorepo <repo-root>
+new-package.sh  --name <package> --kind hook|skill|command|mod --monorepo <repo-root>
 ```
 
 The first creates the root and no packages. The second adds one package, and

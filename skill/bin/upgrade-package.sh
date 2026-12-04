@@ -76,7 +76,8 @@ else
   NAME=$(sed -n 's/^PKG="\(.*\)"$/\1/p' "$DIR/manifest.sh" | head -1)
   [ -n "$NAME" ] || die "no PKG=\"...\" line in $DIR/manifest.sh"
   code=$(grep -v '^[[:space:]]*#' "$DIR/manifest.sh")
-  if   printf '%s\n' "$code" | grep -q '\$CLAUDE_DIR/skills/'; then KIND=skill
+  if   [ -f "$DIR/plugin/.claude-plugin/plugin.json" ] || [ -f "$DIR/.claude-plugin/plugin.json" ]; then KIND=mod
+  elif printf '%s\n' "$code" | grep -q '\$CLAUDE_DIR/skills/'; then KIND=skill
   elif printf '%s\n' "$code" | grep -q '\.local/bin/';          then KIND=command
   else KIND=hook; fi
   [ -f "$DIR/PAYLOAD" ] && MONOREPO=1 || MONOREPO=0
