@@ -542,6 +542,33 @@ wait
 [ "$(listed | grep -c '^racer-')" -eq 3 ] \
   && ok "three packages recorded at once all land" || no "three packages recorded at once all land" "$(listed | tr '\n' ,)"
 
+echo "the monorepo retire workflow"
+WF="$M/.github/workflows/retire.yml"
+[ -f "$WF" ] && grep -q '^  workflow_dispatch:$' "$WF" \
+  && ok "is generated, run by hand" || no "is generated, run by hand" "$(ls "$M/.github/workflows")"
+step_script "Take the package out of versions.txt" | sed 's/sleep \$((attempt \* 5))/sleep 1/' > "$TMP/wf-retire.sh"
+[ -s "$TMP/wf-retire.sh" ] && ok "its shell step is found" || no "its shell step is found" "empty"
+retire(){ ( cd "$G" && PKG="$1" bash -e "$TMP/wf-retire.sh" ) >"$TMP/o" 2>&1; }
+before=$(listed)
+retire racer-2 && [ "$(listed)" = "$(printf '%s\n' "$before" | grep -v '^racer-2 ')" ] \
+  && ok "drops that package's line and no other" || no "drops that package's line and no other" "$(listed | tr '\n' ,) $(tail -2 "$TMP/o")"
+grep -q 'no longer lists racer-2 (it was: racer-2 1.0.2)' "$TMP/o" && ok "and says what it was" || no "and says what it was" "$(tail -2 "$TMP/o")"
+before=$(listed)
+retire racer-2 && no "a package not listed fails" "exited 0" \
+  || { grep -q 'does not list racer-2' "$TMP/o" && [ "$(listed)" = "$before" ] \
+         && ok "a package not listed fails, changing nothing" || no "a package not listed fails, changing nothing" "$(tail -2 "$TMP/o")"; }
+retire 'x y' && no "a name with other characters fails" "exited 0" \
+  || { grep -q 'is not a package name' "$TMP/o" && ok "a name with other characters fails" || no "a name with other characters fails" "$(tail -2 "$TMP/o")"; }
+retire racer; [ "$(listed | grep -c '^racer-')" -eq 2 ] \
+  && ok "a prefix of a name matches nothing" || no "a prefix of a name matches nothing" "$(listed | tr '\n' ,)"
+# A retire racing a release: the loser re-reads the branch, and both land.
+git clone -q "$TMP/wf-remote.git" "$TMP/wf-clone9" 2>/dev/null
+( cd "$TMP/wf-clone9" && PKG=racer-4 VERSION=1.0.4 bash -e "$TMP/wf-versions.sh" >/dev/null 2>&1 ) &
+( cd "$TMP/wf-clone1" && PKG=racer-1 bash -e "$TMP/wf-retire.sh" >/dev/null 2>&1 ) &
+wait
+listed | grep -q '^racer-4 1.0.4$' && ! listed | grep -q '^racer-1 ' \
+  && ok "a retire racing a release: both land" || no "a retire racing a release: both land" "$(listed | tr '\n' ,)"
+
 echo "build in the release workflow"
 # build() in manifest.sh runs at the tag with the version, and what
 # BUILD_OUTPUTS lists goes into the tarball; a failing build stops the release.
@@ -884,6 +911,46 @@ PATH="$TMP/upd-stub:$PATH" "$U/update.sh" --yes >"$TMP/o" 2>&1
   || no "KIT_SKIP_MACHINE_HOOKS=1 skips both and says so" "$(tail -8 "$TMP/o")"
 "$U/uninstall.sh" --yes >/dev/null 2>&1
 rm -f "$CLAUDE_DIR"/{preup,postup,updfail}-ran; unset UPD_REPO
+
+echo "update.sh removes what a new release dropped"
+# The installed copy has files the v9.9.9 tarball does not. With no
+# .release-files nothing is deleted and the list is started; with one, only the
+# paths on it that the new release lacks go, and emptied directories with them.
+D="$TMP/drop/test-hook"; mkdir -p "$TMP/drop"; cp -r "$H" "$D"; echo 0.1.0 > "$D/VERSION"
+rm -f "$D/.release-files"
+mkdir -p "$D/gone/sub" "$D/state"; echo x > "$D/gone/sub/old.txt"; echo x > "$D/hooks/old-only.sh"
+echo kept > "$D/state/config"; echo mine > "$D/local-note"; echo outside > "$TMP/drop/escape"
+mkdir -p "$TMP/drop-tar/test-hook"; cp -r "$H/." "$TMP/drop-tar/test-hook/"
+echo 9.9.9 > "$TMP/drop-tar/test-hook/VERSION"; rm -f "$TMP/drop-tar/test-hook/.release-files"
+tar -czf "$TMP/drop.tar.gz" -C "$TMP/drop-tar" test-hook
+mkdir -p "$TMP/drop-stub"
+cat > "$TMP/drop-stub/curl" <<STUB
+#!/bin/sh
+for a; do [ "\$prev" = -o ] && { cp "$TMP/drop.tar.gz" "\$a"; exit 0; }; prev=\$a; done
+printf '%s\n200' '{"tag_name":"v9.9.9","html_url":"https://example.invalid/r"}'
+STUB
+chmod +x "$TMP/drop-stub/curl"
+PATH="$TMP/drop-stub:$PATH" "$D/update.sh" --yes >"$TMP/o" 2>&1
+[ -f "$D/hooks/old-only.sh" ] && [ -f "$D/gone/sub/old.txt" ] && [ "$(cat "$D/VERSION")" = 9.9.9 ] \
+  && ok "an install with no file list deletes nothing" || no "an install with no file list deletes nothing" "$(ls -A "$D"; tail -4 "$TMP/o")"
+grep -qx 'install.sh' "$D/.release-files" && grep -qx 'hooks/test-hook.sh' "$D/.release-files" \
+  && ! grep -q '^test-hook/\|/$' "$D/.release-files" \
+  && ok "and records what the release unpacked" || no "and records what the release unpacked" "$(head -5 "$D/.release-files" 2>&1)"
+# The installed release is now one that listed what the next one drops, and
+# two paths that are not the install's to delete.
+echo 0.1.0 > "$D/VERSION"
+printf '%s\n' hooks/old-only.sh gone/sub/old.txt ../escape /etc/hostname >> "$D/.release-files"
+PATH="$TMP/drop-stub:$PATH" "$D/update.sh" --yes >"$TMP/o" 2>&1
+[ ! -e "$D/hooks/old-only.sh" ] && [ ! -e "$D/gone" ] && [ -f "$D/hooks/test-hook.sh" ] \
+  && ok "a file the new release dropped is deleted, and its emptied directories" \
+  || no "a file the new release dropped is deleted, and its emptied directories" "$(ls -A "$D" "$D/hooks"; tail -4 "$TMP/o")"
+grep -q 'removed hooks/old-only.sh (not in v9.9.9)' "$TMP/o" && ok "and says so" || no "and says so" "$(tail -6 "$TMP/o")"
+[ "$(cat "$D/state/config")" = kept ] && [ -f "$D/local-note" ] && [ -f "$TMP/drop/escape" ] \
+  && ok "nothing off the list, or outside the install, is touched" \
+  || no "nothing off the list, or outside the install, is touched" "$(ls -A "$D" "$TMP/drop")"
+! grep -q 'old-only\|escape' "$D/.release-files" \
+  && ok "and the list is now the new release's" || no "and the list is now the new release's" "$(grep 'old-only\|escape' "$D/.release-files")"
+"$D/uninstall.sh" --yes >/dev/null 2>&1
 
 echo "update notice on SessionStart"
 # install.sh registers lib/update-check.sh session-start for a package with

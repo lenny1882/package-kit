@@ -3,6 +3,9 @@
 # covers packages/<name>/skill/state/ in a monorepo too.
 **/skill/state/
 
+# update.sh's record of the files the installed release unpacked here.
+.release-files
+
 # Editor and OS noise
 *.bak
 *.bak-*

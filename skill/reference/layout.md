@@ -29,6 +29,15 @@ with a repo to itself, `versions.txt` for one in a monorepo, each preceded by
 release. `manifest.sh` is
 where a package differs.
 
+`update.sh` unpacks the new release over the install directory, then deletes
+each file the previous release's tarball had and the new one does not, so
+`install.sh` cannot copy a dropped file back into `~/.claude`. The list of what
+a release unpacked is kept in `.release-files` in the install directory, and
+only paths on it are ever deleted: a skill's `state/`, a mod's
+`marketplace.json`, a git checkout's own files and anything a package writes
+there itself stay. An install with no list yet deletes nothing on its first
+update and records one.
+
 A package in a monorepo has the same layout under `<repo>/packages/<name>/`,
 less `.github/`, `.claude/` and `.gitignore`, which the root owns, and plus
 `PAYLOAD`, the list of what its tarball carries. See `reference/monorepo.md`.

@@ -295,6 +295,26 @@ if ! tar -xzf "$tmp/$TARBALL_NAME" -C "$REPO" --strip-components=1; then
   die "Unpacking v$latest into $REPO failed — $REPO may be part old, part new. Re-run ./update.sh."
 fi
 
+# A file the installed release had and this one does not is deleted, so
+# install.sh cannot copy it back into ~/.claude. Only paths the previous
+# release's tarball listed are candidates: a skill's state/, a git checkout's
+# own files and anything a package writes here itself are never touched. The
+# list is kept in .release-files; an install without one, from a kit before
+# 1.6.0 or a checkout never updated, deletes nothing and starts the list.
+LC_ALL=C tar -tzf "$tmp/$TARBALL_NAME" \
+  | sed -e 's|^\./||' -e 's|^[^/]*/||' -e '/\/$/d' -e '/^$/d' | LC_ALL=C sort -u > "$tmp/release-files"
+if [ -f "$REPO/.release-files" ]; then
+  while IFS= read -r f; do
+    case "/$f/" in //*|*/../*|*/./*) continue ;; esac
+    if [ -L "$REPO/$f" ] || [ -f "$REPO/$f" ]; then
+      rm -f "$REPO/$f" && say "   removed $f (not in v$latest)"
+      d=$(dirname "$f")
+      while [ "$d" != . ] && rmdir "$REPO/$d" 2>/dev/null; do d=$(dirname "$d"); done
+    fi
+  done < <(LC_ALL=C sort -u "$REPO/.release-files" | LC_ALL=C comm -23 - "$tmp/release-files")
+fi
+cp "$tmp/release-files" "$REPO/.release-files"
+
 say "   now at v$latest"
 say
 say "== Re-running the installer"

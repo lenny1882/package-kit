@@ -57,6 +57,7 @@ chmod +x "$OUT/test/run-tests.sh"
 if [ "$RELEASE" -eq 1 ]; then
   mkdir -p "$OUT/.github/workflows" "$OUT/.claude/skills/release"
   sub < "$MONO/dot-github/workflows/release.yml"   > "$OUT/.github/workflows/release.yml"
+  sub < "$MONO/dot-github/workflows/retire.yml"    > "$OUT/.github/workflows/retire.yml"
   sub < "$MONO/dot-claude/skills/release/SKILL.md" > "$OUT/.claude/skills/release/SKILL.md"
 fi
 
@@ -65,7 +66,7 @@ fi
 . "$KIT/bin/kit-lib.sh"
 kit_settings "$OUT" "kit=$(kit_version)" "name=$NAME" "kind=monorepo" "slug=$SLUG" "release=$RELEASE"
 owned=(test/run-tests.sh .gitignore)
-[ "$RELEASE" -eq 1 ] && owned+=(.github/workflows/release.yml .claude/skills/release/SKILL.md)
+[ "$RELEASE" -eq 1 ] && owned+=(.github/workflows/release.yml .github/workflows/retire.yml .claude/skills/release/SKILL.md)
 kit_record "$OUT" "${owned[@]}"
 
 printf '\n== %s (monorepo) created at %s\n\n' "$NAME" "$OUT"

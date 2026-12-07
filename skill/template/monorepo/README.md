@@ -25,7 +25,8 @@ Needs `curl`, `tar` and `jq`. Set `pkg` to a name from the table:
 `versions.txt` lists each package's newest stable version. The release workflow
 writes a package's line only after that release's tarball is uploaded, so the
 lines above never change between versions and always fetch something that
-exists. To pin a version instead:
+exists. A retired package's line is taken out by the "Retire a package"
+workflow, run from the Actions tab. To pin a version instead:
 
     https://github.com/__SLUG__/releases/download/<package>-vX.Y.Z/<package>.tar.gz
 

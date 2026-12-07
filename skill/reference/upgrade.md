@@ -32,7 +32,7 @@ It never commits, installs or runs the package's tests. Run
 | `test/installer-tests.sh` | `test/run-tests.sh` |
 | `update.sh`, `lib/update-check.sh` (with releases) | the code itself |
 | `.github/workflows/release.yml`, `.claude/skills/release/SKILL.md`, `.gitignore` (standalone) | |
-| monorepo root: `test/run-tests.sh`, `.gitignore`, the workflow and release skill | monorepo root: `README.md`, `packages/` |
+| monorepo root: `test/run-tests.sh`, `.gitignore`, the release and retire workflows and release skill | monorepo root: `README.md`, `packages/` |
 
 `test/run-tests.sh` sources `test/installer-tests.sh`. The installer tests come
 from the kit and are upgraded with it; the behaviour tests are the package's.
@@ -61,6 +61,7 @@ it.
     lib/update-check.sh
     gitignore
     dot-github/workflows/release.yml
+    dot-github/workflows/retire.yml   (monorepo root)
     dot-claude/skills/release/SKILL.md
   template/manifest.sh  the manifest template as it was, for the diff above
 ```

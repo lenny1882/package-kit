@@ -42,6 +42,7 @@ repo is not `lenny1882/<repo>`; each package reads it from the root README.
   test/run-tests.sh                runs every package's suite, fails if any does
   .gitignore
   .github/workflows/release.yml    <package>-vX.Y.Z tag -> that package's release
+  .github/workflows/retire.yml     run by hand: a package's line out of versions.txt
   .claude/skills/release/SKILL.md  /release <package>
   .kit/                            what the kit generated, for upgrade-package.sh --root
   packages/
@@ -83,7 +84,9 @@ version to someone running another, and the download URL
 package released last.
 
 **`versions.txt`.** The release workflow keeps one line per package in
-`versions.txt` on a `versions` branch that nothing else writes to:
+`versions.txt` on a `versions` branch that nothing else writes to, apart from
+the retire workflow, which takes a retired or replaced package's line out when
+it is run by hand from the Actions tab:
 
     <package> <stable version> [<pre-release version>]
 
