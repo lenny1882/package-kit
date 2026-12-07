@@ -9,7 +9,10 @@
 # Hook events and what they can do are in the kit's reference/hook-events.md.
 set -uo pipefail
 
+# JQ and input are for the checks below; drop the two directives once they use them.
+# shellcheck disable=SC2034
 JQ=$(command -v jq) || exit 0   # no jq: fail open rather than break every call
+# shellcheck disable=SC2034
 input=$(cat)
 
 # Deny, rather than ask. In auto mode an "ask" decision is resolved by the same

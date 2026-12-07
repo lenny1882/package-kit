@@ -34,6 +34,9 @@ settings reload.
     ./update.sh --pre            follow pre-releases (1.3.0-rc2) from now on
     ./update.sh --stable         go back to stable releases only
     ./update.sh --version 1.2.0  install exactly that release, older or newer
+    ./update.sh --version 1.2.0 --reinstall
+                                 install it again although 1.2.0 is installed,
+                                 for a release tag deleted and pushed again
 
 Reads the newest GitHub Release. Drafts are skipped, and so are pre-releases
 unless `--pre` has been run on this install; the update notice follows the same

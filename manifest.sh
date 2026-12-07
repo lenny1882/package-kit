@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # read by the installer, which sources this file
 # What this package installs. Sourced by install.sh and uninstall.sh.
 #
 # This is the skill variant: a directory under ~/.claude/skills. Skills need no

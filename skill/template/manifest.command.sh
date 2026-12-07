@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # read by the installer, which sources this file
 # What this package installs. Sourced by install.sh and uninstall.sh.
 #
 # This is the command variant: an executable on PATH, optionally with data
@@ -18,6 +19,7 @@ STATE_DIRS=()
 # EDIT, or delete if nothing calls this from a hook. claude-notify registers
 # Notification and Stop hooks that shell out to the installed command.
 settings_merge() {
+  # shellcheck disable=SC2088  # a literal ~: settings.json keeps it, Claude Code expands it
   jq --arg cmd "~/.local/bin/$PKG" '
     .hooks //= {}
     | .hooks.Notification = ((.hooks.Notification // []) + [

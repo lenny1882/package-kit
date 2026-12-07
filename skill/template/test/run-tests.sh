@@ -17,6 +17,7 @@ pass=0; fail=0
 ok(){ printf '  ok    %s\n' "$1"; pass=$((pass+1)); }
 no(){ printf '  FAIL  %s\n    %s\n' "$1" "$2"; fail=$((fail+1)); }
 
+# shellcheck source=/dev/null  # installer-tests.sh, linted on its own
 . "$REPO/test/installer-tests.sh"
 
 echo "behaviour"

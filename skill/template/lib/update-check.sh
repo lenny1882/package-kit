@@ -56,7 +56,7 @@ INSTALLED="$STATE/installed"
 REPO_F="$STATE/repo-dir"
 CHANNEL_F="$STATE/channel"
 
-read_file() { cat "$1" 2>/dev/null | head -1 | tr -d '[:space:]'; }
+read_file() { head -1 "$1" 2>/dev/null | tr -d '[:space:]'; }
 
 CHANNEL=stable
 [ "$(read_file "$CHANNEL_F")" = pre ] && CHANNEL=pre
@@ -77,6 +77,8 @@ update_pending() {
 # --- the check itself --------------------------------------------------------
 
 do_check() {
+  # lookup_error is local so release_lookup's setting of it stays in here.
+  # shellcheck disable=SC2034
   local repo tag latest rel_url lookup_error
   mkdir -p "$STATE"
 
@@ -119,8 +121,11 @@ run_manifest_hook() { # run_manifest_hook <hook> <log line> <args...>
   mkdir -p "$STATE"
   (
     export CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"
-    FILES=(); DIRS=(); STATE_DIRS=(); REGISTRATIONS=()
-    # shellcheck disable=SC1091
+    # The arrays are reset for the manifest, which reads them; its path is the
+    # recorded install's, known only at run time.
+    # shellcheck disable=SC2034
+    FILES=() DIRS=() STATE_DIRS=() REGISTRATIONS=()
+    # shellcheck source=/dev/null
     . "$repo/manifest.sh" || exit 0
     declare -F "$hook" >/dev/null || exit 0
     printf '%s  %s\n' "$(date '+%F %T')" "$line"

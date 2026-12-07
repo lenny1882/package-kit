@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # read by the installer, which sources this file
 # What this package installs. Sourced by install.sh and uninstall.sh.
 #
 # This is the hook variant: one script in ~/.claude/hooks, registered in
@@ -44,6 +45,7 @@ STATE_DIRS=()
 #
 # Its exit 2 goes to the user, not to Claude — see reference/hook-events.md.
 settings_merge() {
+  # shellcheck disable=SC2088  # a literal ~: settings.json keeps it, Claude Code expands it
   jq --arg cmd "~/.claude/hooks/$PKG.sh" '
     .hooks //= {}
     | .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [

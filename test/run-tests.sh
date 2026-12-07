@@ -301,6 +301,10 @@ grep -q "v1.4.0.2 requested" "$TMP/o" && [ ! -s "$TMP/ch-calls" ] \
   && ok "--version=X works too, without asking for the newest" || no "--version=X works too, without asking for the newest" "$(tail -2 "$TMP/o"; cat "$TMP/ch-calls")"
 chk --version 2.0.0-rc2; grep -q "already installed" "$TMP/o" \
   && ok "--version of what is installed does nothing" || no "--version of what is installed does nothing" "$(tail -2 "$TMP/o")"
+chk --version 2.0.0-rc2 --reinstall; grep -q "v2.0.0-rc2 requested" "$TMP/o" && ! grep -q "already installed" "$TMP/o" \
+  && ok "--reinstall installs the installed version again" || no "--reinstall installs the installed version again" "$(tail -2 "$TMP/o")"
+chk --reinstall && no "--reinstall needs --version" "exited 0" \
+  || { grep -q "needs --version" "$TMP/o" && ok "--reinstall needs --version" || no "--reinstall needs --version" "$(tail -2 "$TMP/o")"; }
 chk --version 1.2.3-foo && no "--version refuses what is not a version" "exited 0" \
   || { grep -q "is not a version" "$TMP/o" && ok "--version refuses what is not a version" || no "--version refuses what is not a version" "$(tail -2 "$TMP/o")"; }
 printf '#!/bin/sh\nprintf %s\n' "'[]\n200'" > "$TMP/stub/curl"
@@ -1109,6 +1113,26 @@ grep -q "stale  *test/run-tests.sh" "$TMP/o" \
   && ok "its test runner is kit-owned" || no "its test runner is kit-owned" "$(grep run-tests "$TMP/o")"
 "$UP" --root "$P" >"$TMP/o" 2>&1 \
   && no "--root refuses a package" "accepted" || ok "--root refuses a package"
+
+echo "generated scripts pass shellcheck"
+# Every kind, standalone, without releases and inside a monorepo, and the
+# monorepo root: a package's own lint should find nothing in the kit's files.
+if command -v shellcheck >/dev/null 2>&1; then
+  SC="$TMP/shellcheck"; mkdir -p "$SC/solo"
+  "$NEWMONO" --name sc-mono --dir "$SC" --slug o/sc-mono >/dev/null 2>&1
+  for kind in hook skill command mod; do
+    "$NEW" --name "sc-$kind" --kind "$kind" --dir "$SC/solo" >/dev/null 2>&1
+    "$NEW" --name "sc-norel-$kind" --kind "$kind" --no-release --dir "$SC/solo" >/dev/null 2>&1
+    "$NEW" --name "sc-in-$kind" --kind "$kind" --monorepo "$SC/sc-mono" >/dev/null 2>&1
+  done
+  n=$(find "$SC" -name '*.sh' -not -path '*/.kit/*' | wc -l)
+  if [ "$n" -lt 70 ]; then no "generated scripts pass shellcheck" "only $n scripts generated"
+  elif find "$SC" -name '*.sh' -not -path '*/.kit/*' -print0 | xargs -0 shellcheck -f gcc >"$TMP/o" 2>&1; then
+    ok "generated scripts pass shellcheck ($n files)"
+  else no "generated scripts pass shellcheck" "$(sed "s|$SC/||" "$TMP/o" | head -12)"; fi
+else
+  no "generated scripts pass shellcheck" "shellcheck is not on PATH"
+fi
 
 echo "the kit is up to date with itself"
 # The kit is a skill package carrying its own .kit/. Its install.sh and the

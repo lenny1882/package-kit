@@ -37,7 +37,7 @@ confirm() {
 }
 
 FILES=(); DIRS=(); STATE_DIRS=(); MOD=""
-# shellcheck source=manifest.sh
+# shellcheck source=/dev/null  # manifest.sh, linted on its own
 . "$REPO/manifest.sh"
 
 # A package's state: state/ inside a skill's installed directory, and
@@ -133,6 +133,7 @@ elif confirm "  Remove this package's hook entries?"; then
     } | sort -u | jq -R . | jq -s .
   )
   tmp=$(mktemp)
+  # shellcheck disable=SC2088  # a literal ~, as install.sh wrote it into settings.json
   jq --argjson owns "$owns_json" --arg notice "~/.local/share/$PKG/update-check.sh session-start" '
     def ours: (.command // "") as $c
       | $c == $notice

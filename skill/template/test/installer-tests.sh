@@ -1,3 +1,7 @@
+# shellcheck shell=bash
+# ok and no always return 0, so `check && ok || no` runs exactly one of them.
+# shellcheck disable=SC2015
+#
 # Installer tests for __PKG__, sourced by run-tests.sh.
 #
 # This file belongs to claude-package-kit: upgrade-package.sh replaces it when
@@ -60,6 +64,7 @@ before=$(jq -S . "$CLAUDE_DIR/settings.json")
 grep -q "dry run" "$TMP/out" && ok "--dry-run writes nothing" || no "--dry-run writes nothing" "$(tail -3 "$TMP/out")"
 
 if [ -n "$MOD_DIR" ]; then
+  # shellcheck source=/dev/null  # manifest.sh, linted on its own
   mod_id=$( . "$REPO/manifest.sh" 2>/dev/null; printf '%s@%s' "$MOD" "$MARKETPLACE")
   claude plugin list --json 2>/dev/null | jq -r --arg id "$mod_id" '.[] | select(.id == $id) | .readFromFolder' >"$TMP/out"
   [ "$(cat "$TMP/out")" = "$MOD_DIR" ] \
@@ -91,11 +96,13 @@ payload=""
 if [ -f "$REPO/PAYLOAD" ]; then
   payload=$(cat "$REPO/PAYLOAD")
 elif [ -f "$REPO/.github/workflows/release.yml" ]; then
+  # shellcheck disable=SC2016  # a literal "$TAG", as the workflow spells it
   payload=$(sed -n 's/^ *"\$TAG" -- //p' "$REPO/.github/workflows/release.yml")
 fi
 if [ -f "$REPO/PAYLOAD" ] || [ -f "$REPO/.github/workflows/release.yml" ]; then
   [ -n "$payload" ] && ok "found the payload list" || no "found the payload list" "PAYLOAD empty, or no git archive line in the workflow"
   mkdir -p "$TMP/tarball/__PKG__"
+  # shellcheck disable=SC2086  # one word per payload path, as git archive takes them
   ( cd "$REPO" && tar -cf - $payload ) | ( cd "$TMP/tarball/__PKG__" && tar -xf - )
   CLAUDE_DIR="$TMP/tarball-claude" "$TMP/tarball/__PKG__/install.sh" --yes >"$TMP/out" 2>&1 \
     && ok "a tarball install works" || no "a tarball install works" "$(tail -4 "$TMP/out")"

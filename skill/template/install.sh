@@ -19,11 +19,11 @@ CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"
 SETTINGS="$CLAUDE_DIR/settings.json"
 LIB_DIR="$HOME/.local/share/__PKG__"
 
-LINK=0; ASSUME_YES=0; DRY=0
+LINK=0; DRY=0
 for a in "$@"; do
   case "$a" in
     --link)    LINK=1 ;;
-    --yes|-y)  ASSUME_YES=1 ;;
+    --yes|-y)  ;;   # install.sh never prompts; accepted for update.sh --yes
     --dry-run) DRY=1 ;;
     -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
@@ -35,8 +35,8 @@ ok()   { printf '  ok    %s\n' "$*"; }
 warn() { printf '  warn  %s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
 
-FILES=(); DIRS=(); STATE_DIRS=(); REGISTRATIONS=(); REQUIRES=(); MOD=""
-# shellcheck source=manifest.sh
+FILES=(); DIRS=(); REGISTRATIONS=(); REQUIRES=(); MOD=""
+# shellcheck source=/dev/null  # manifest.sh, linted on its own
 . "$REPO/manifest.sh"
 
 say "== $PKG v$VERSION"
@@ -214,6 +214,7 @@ fi
 # release notice the last check found and starts the next check in the
 # background (lib/update-check.sh session-start). UPDATE_NOTICE=0 in
 # manifest.sh leaves it out.
+# shellcheck disable=SC2088  # a literal ~: settings.json keeps it, Claude Code expands it
 NOTICE_CMD="~/.local/share/$PKG/update-check.sh session-start"
 NOTICE=0
 [ -f "$REPO/lib/update-check.sh" ] && [ "${UPDATE_NOTICE:-1}" != 0 ] && NOTICE=1
@@ -306,7 +307,8 @@ fi
 
 step "Verifying"
 for entry in ${FILES[@]+"${FILES[@]}"} ${DIRS[@]+"${DIRS[@]}"}; do
-  [ -e "${entry#*:}" ] && ok "${entry#*:}" || { warn "missing ${entry#*:}"; fail=1; REASON="${REASON:-missing ${entry#*:}}"; }
+  if [ -e "${entry#*:}" ]; then ok "${entry#*:}"
+  else warn "missing ${entry#*:}"; fail=1; REASON="${REASON:-missing ${entry#*:}}"; fi
 done
 if [ -n "$MOD" ]; then
   got=$(mod_folder)
