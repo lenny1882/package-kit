@@ -51,6 +51,11 @@ packages in the repo are never offered, and pre-releases only once `--pre` has
 been run on this install; the update notice follows the same setting. Works
 from a downloaded tarball as well as a clone — no git needed.
 
+GitHub caches `versions.txt` for about five minutes, so just after a release
+`./update.sh` can still report the previous version as the newest. To install
+the new release in that window, name it: `./update.sh --version 1.2.0` reads
+no `versions.txt` and downloads that release's tarball directly.
+
 ## Uninstall
 
     ./uninstall.sh                 ask before editing settings.json

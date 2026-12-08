@@ -105,7 +105,11 @@ scripts, and only `/releases/latest` into a standalone one's.
 
 GitHub caches the raw file for about five minutes, so for that long after a
 release an install can still get the previous version. That tarball still
-exists, so it installs.
+exists, so it installs. `./update.sh` in that window reports the previous
+version as the newest; `./update.sh --version X` installs the new release
+anyway, because a named version reads no `versions.txt`. Pointing
+`VERSIONS_URL` at a hand-written file is how the tests run the lookup, not a
+way round the cache.
 
 **Pre-releases.** Every monorepo tag has hyphens in it — before the `v`, and
 often in the package name — so the standalone rule would make every release a
